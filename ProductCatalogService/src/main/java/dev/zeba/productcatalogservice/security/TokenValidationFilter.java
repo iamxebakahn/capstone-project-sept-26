@@ -405,7 +405,18 @@ files can be skipped while running Jacoco
 file:///Users/zebakhan/Documents/Capstone-Project-Sept-26/ProductCatalogService/target/site/jacoco/index.html
 exact point when test cases are to be run: after commit, on every push automatically : add simple yaml file
 yml file in workflows
-Integration Testing:
+
+Integration Testing: unit tests :
+can test: ndividual logic and methods can test using unit tests
+cannot test: test e2e test, external codes too! no external calls are mocked (integration test)
+
+unit test > integration test (volume)
+unit test > integration test (speed)
+
+Jira (mono repo)
+-testcases for db (separate : test db) (ppl use h2: in memory sql db) (we dont use it: semantantics are diff, coz db should be same)
+-use similar db for testing as well as prod (mention url - test > application propertoes
+
 
 
 * */
