@@ -75,12 +75,14 @@ public class StorageProductService implements  IProductService{
     // OLD (Long id, replaced by UUID, 2026-11-17):
     //public boolean deleteProdcutById(Long id) {
     public boolean deleteProdcutById(UUID id) {
-        Product product = productRepository.findById(id).orElse(null);
+        Product product = productRepository.findByIdAndState(id, State.ACTIVE).orElse(null);
         if(product == null)
-            return false;
+          return false;
+            //return true;
         product.setState(State.INACTIVE);
         product.setLastUpdatedAt(new Date());
         productRepository.save(product);
+        //productRepository.delete(product);
         return true;
     }
 
@@ -89,11 +91,13 @@ public class StorageProductService implements  IProductService{
     //public Product replaceProduct(Long id, ProductDto productDto) {
     public Product replaceProduct(UUID id, ProductDto productDto) {
         Product existing = productRepository.findByIdAndState(id,State.ACTIVE).orElse(null);
+        //Product existing = productRepository.findById(id).orElse(null);
         if(existing == null)
             return null;
 
         Product incoming = from(productDto);
         existing.setName(incoming.getName());
+        //existing.setId(incoming.getId());
         existing.setDescription(incoming.getDescription());
         existing.setPrice(incoming.getPrice());
         existing.setImageUrl(incoming.getImageUrl());
@@ -118,6 +122,7 @@ public class StorageProductService implements  IProductService{
 
         //categoryDto without a name is ignored, we never persist a null-named category
         if(productDto.getCategoryDto()!=null && productDto.getCategoryDto().getName()!=null){
+        //if(productDto.getCategoryDto().getName()!=null){
             Category category = new Category();
             category.setName(productDto.getCategoryDto().getName());
             category.setDescription(productDto.getCategoryDto().getDescription());
@@ -129,7 +134,9 @@ public class StorageProductService implements  IProductService{
     }
 
     private Category findOrCreateCategory(Category category){
-        if(category == null || category.getName() == null){
+       if(category == null || category.getName() == null){
+            //if(category.getName() == null){
+           // if(category == null){
             return null;
         }
 
@@ -137,9 +144,10 @@ public class StorageProductService implements  IProductService{
         if(existing.isPresent()) {
             Category found = existing.get();
             //reuse the stored row, only overwrite description when the caller actually sent one
-            if(category.getDescription() != null)
-                found.setDescription(category.getDescription());
+           if(category.getDescription() != null)
+               found.setDescription(category.getDescription());
             return found;
+            //return category;
         }
 
         Date now = new Date();
@@ -169,6 +177,7 @@ public class StorageProductService implements  IProductService{
 
     public List<Product> getAllProducts(){
         return productRepository.findAllProducts();
+        //return null;
     }
 
     @Override

@@ -417,6 +417,97 @@ Jira (mono repo)
 -testcases for db (separate : test db) (ppl use h2: in memory sql db) (we dont use it: semantantics are diff, coz db should be same)
 -use similar db for testing as well as prod (mention url - test > application propertoes
 
+-login via google (OAuth)
+(photo editing app) : naive way: give google id, password > literally entire app!
+2006: X: limited access to app (OAuth): [OAuth 1.0: sign in with secret key from client to server - to prevent modification along the way, but already done by https] [OAuth 2.0: no signing of req, client decide type of authorization it needs to have, it sends req and server does : 2012 : chief arch left project, open source: confusion, 2015: final RFC finalized]
+components of OAuth sys:
+-owner : person/individual whose data is being talked about  (user)
+-client : makes req on behalf of user (photo editing app)
+-oauth server/auth server: verifies/gives authorization (gmail/google login)
+-data server/resource server/owner (holds API being requested)  (google photos API)
+
+token based concept: 3 types of tokens can be sent by OAuth server:
+access token: mandatory : contains permission (not JWT)
+(on demand token) ID token: optional : id of owner (JWT) (begins with ey)
+(on demand token) refresh token: optional  : main token expired, generates new access token w/o login
+JWT token: header, body, signature: seaparte server separate pvt key uses to sign: claims = attributes in body/payload (keys of body json)
+header + payload (claims) + signature = JWT
+playground (sort of sandbox playground for testing) : see req n response n how entire flow looks like
+oauth playground: real time req n response happening in oauth flow
+scope: what all access are wanted by client : openid email profile
+(in request)one time temporary acknowledgement/code given by google that user has signed in with valid google account,in next req: this code sent back to google in next req and ask for tokens in exchange > specifically asking for access token + id token > subsequently in all req, can use these tokens to access all the APIs
+returns all 3 tokens (access, id, refresh) : dont want refresh token: access type: click online
+next step: any API: ex. user info API of google for profile info
+Assumption:Local mac terminal is app calling google API
+shopnest tomorrow:
+client id generatd by oauth server given to app where oauth is to be integrated
+
+user > shopnest > login via google, 1st try ask user to login via google, generates URL, gives shopnest the code > shopnest sends code to google, gets tokens in return > subsequent req, shopnest sends access token and access API/scopes it requested for
+
+code: most vulnerarable (string visible in URL) : problems - (code is exchanged by hacker) use the code and access token before you take it
+hacker exchanges code before user for the token (even if user gets their own code, hacker can maliciously send you link and user access links and you get hacker's tokens before your own tokens)
+
+hole 1: code excgange:
+shopnest > calls google auth server for 1st time sends a state = random value associated with browser session > google auth server sends same state + code
+//benefit: random values would be diff for each user, so user can understand something is compromised
+
+hole 2: hacker tries to get access to your token before you
+shopnest along with state generates random value: pvt key/fingerprint  it will hash(irreversible) the key
+challenge = pvt key ; server hashes pvt key and generates hashed value k/a fingerprint
+
+shopnest sends initial req -> state + fingerprint -> google stores fingerprint on OAuth server
+next req shopnest sends code + challenge to google oauth -> oauth server will try match fingerprint with challenge using the same algo used to generate fingerprint
+in this situation hacker send malicious link -> what he doesnot have is the challenge or the initial pvt key, with the wrong pvt key/challenge of hacker's : finger print(hashed value) will not match -> oauth will not give token
+
+Manual Human Flow:(most used)
+1st req sends -> state to protect code + fingerprint to protect tokens + nonce= random value to protect ID token (JWT)
+google client id and google password created for shopnest for it to behave like client and work with google oauth server
+verifier : generates pvt key to be used to generate challenge
+generate hashed value (challenge of verifier)
+generate state and nonce
+google login req : redirect_uri = shopnest (URL="https://accounts.google.com/o/oauth2/v2/auth?client_id=$GOOGLE_CLIENT_ID&redirect_uri=http://127.0.0.1:8080/callback&response_type=code&scope=openid%20email%20profile&state=$STATE&nonce=$NONCE&code_challenge=$CHALLENGE&code_challenge_method=S256&access_type=offline&prompt=consent"
+echo "$URL" | tr '&?' '\n\n')
+access_type=offline (shopnest wants refresh tokens as well)
+callback URL: gives state (hacker wont be able to give same state); iss=issuer; code to receive tokens; scope
+//click on cancel in case of continue: and callback URL gives error=access denied and state
+exchange code +pvt key (pkc) for tokens (default expiry of tokens: 1 hr : 3600)
+got tokens, make API req (access user info) (with the help of access token (with bearer) // 401 if access token is not sent
+
+try exchange same code for new tokens? we get 400, need to do fresh login
+open diff URL in place of the given shopnest url - access blocked, app's req invalid is recieved
+wrong verifier entered (hacker enters new verifier): google responds with 400, invalid code verifier
 
 
-* */
+Autopay for UPI/other accounts: user doesnt manually do it, automatica payment server - login on user behalf and make payment
+no human to click on continue -> client id + client credential/secret (no tokens or code) login once -> client app gets credentials it can preserve  and for every automated req it just uses client id and credentials to login
+
+
+Last way of using OAuth: Enter code on device to watch TV  (eg, Netflix/Hotstar)
+short lived code sent to client -> client enters code -> sends req to server that its verified
+
+Devices, automated client login (other ways of using OAuth) [openid-configuration: API google supports > authorization code, refresh token, device code, jwt-bearer]
+
+refresh token (access type = offline) (banking app gives option to extend session)
+mian token expired either ask for id, pass again n again or have a refresh token along with access token, which has longer time of expiry >send req to server -> server checks if access token is valid or not, if not it checks for refresh token validity (instead of asking for email/pass)
+1 token 1 audience
+
+Role Based Access (RBAC) (User Auth Service : Admin & User : get (no role), post & put (admin + user), delete (admin): Certain end points attached to certain  users
+Role: who you are; scope: what can you do?
+/orderhistory : customer has access to it > scope lets customer access order history, app decides customers history remains of themselves: role (id and token)
+write logic which takes care of scope + role
+
+OIDC = Open ID connect
+
+google auth server > access token (scope)>
+id token not issued by auth server , instead issued by layer which sits on top of it k/a OIDC (specialized service/top layer which issues id token)
+
+catalog getting JWT n checking validity ?? via UserAuth [but concerns with JWT generation and checking both via UserAuth: if 1 service takes care of generation n verification, it goes down entire system goes down, no one can use them]
+hence mix of both: UserAuth can issue token but verification by individual services
+
+
+
+
+
+
+
+ */
