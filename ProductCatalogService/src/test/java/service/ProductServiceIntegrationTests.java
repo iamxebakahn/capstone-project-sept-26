@@ -16,6 +16,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import java.math.BigDecimal;
 import java.util.Date;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -54,5 +55,18 @@ public class ProductServiceIntegrationTests {
     void searchProducts_onlyMinPrice_returnsTheProductsFromThatPriceUp() {
         Page<Product> page = service.getProductsInPriceRange(new BigDecimal("100"), null, PageRequest.of(0, 10));
         assertThat(page.getContent()).extracting(Product::getName).containsExactlyInAnyOrder("Lamp", "Chair");
+    }
+
+    @Test
+    void getAllProducts_skipsInactiveProducts() {
+        // the @BeforeEach already saved Pen, Lamp and Chair as ACTIVE; add one soft-deleted product
+        Product inactive = productWithPrice("Old Radio", "20.00");
+        inactive.setState(State.INACTIVE);
+        productRepo.save(inactive);
+
+        List<Product> all = service.getAllProducts();
+
+        assertThat(all).extracting(Product::getName)
+                .containsExactlyInAnyOrder("Pen", "Lamp", "Chair");
     }
 }

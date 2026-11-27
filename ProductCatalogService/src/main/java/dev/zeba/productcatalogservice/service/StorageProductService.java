@@ -176,7 +176,7 @@ public class StorageProductService implements  IProductService{
     }
 
     public List<Product> getAllProducts(){
-        return productRepository.findAllProducts();
+        return productRepository.findAllProducts(State.ACTIVE);
         //return null;
     }
 

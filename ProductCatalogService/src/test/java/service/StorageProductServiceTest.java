@@ -32,6 +32,7 @@ import static org.mockito.Mockito.when;
 
 //repositories are mocked, so no database is needed: the PATCH flow never leaves this class
 @ExtendWith(MockitoExtension.class) //to write mocks need to enable this
+//“service + real mapper, patch and replace category rules”
 public class StorageProductServiceTest {
 
     private static final UUID ID_1 = UUID.fromString("00000000-0000-0000-0000-000000000001");

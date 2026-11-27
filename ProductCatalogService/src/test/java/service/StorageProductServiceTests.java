@@ -32,6 +32,7 @@ import static org.mockito.Mockito.*;
 
 //repositories are mocked, so no database is needed: the PATCH flow never leaves this class
 @ExtendWith(MockitoExtension.class)//to write mocks need to enable this
+//“service in isolation, mapper mocked”
 public class StorageProductServiceTests {
     @Mock//tells JUnit frameork to not autowire original framework, create empty obj w/o any cod
     private ProductRepository productRepository; //since its mocked, doesnt have save func written in it
@@ -720,7 +721,7 @@ public class StorageProductServiceTests {
         Product lamp = new Product();
         lamp.setName("Lamp");
 
-        when(productRepository.findAllProducts()).thenReturn(List.of(mascara, lamp));
+        when(productRepository.findAllProducts(State.ACTIVE)).thenReturn(List.of(mascara, lamp));
 
         // Act
         List<Product> result = service.getAllProducts();
@@ -825,7 +826,7 @@ public class StorageProductServiceTests {
     @Test
     void getAllProducts_noProducts_returnsAnEmptyListNotNull() {
         // Arrange: the fake repo has nothing
-        when(productRepository.findAllProducts()).thenReturn(List.of());
+        when(productRepository.findAllProducts(State.ACTIVE)).thenReturn(List.of());
 
         // Act
         List<Product> result = service.getAllProducts();

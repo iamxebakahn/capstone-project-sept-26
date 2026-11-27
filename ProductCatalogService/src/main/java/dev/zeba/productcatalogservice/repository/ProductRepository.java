@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import org.springframework.data.domain.Pageable;
@@ -34,8 +35,8 @@ public interface ProductRepository extends JpaRepository<Product,UUID> {
     Page<Product> findByPriceBetweenAndState(BigDecimal minPrice, BigDecimal maxPrice, State state, Pageable pageable);
 
     //Fetch is to overcome N+1 problem in JPQL
-    @Query("SELECT p from Product p LEFT JOIN FETCH p.category c")
-    List<Product> findAllProducts();
+    @Query("SELECT p from Product p LEFT JOIN FETCH p.category c WHERE p.state = :state")
+    List<Product> findAllProducts(@Param("state") State state);
     //to check whether our code works as expected
     //APIs on postman : manual testing
     //code checked at compilation time: to see if nobody has changed business logic and stuff eg. sum() is 5 and should
