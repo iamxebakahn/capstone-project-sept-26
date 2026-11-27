@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Service
 @Slf4j //In prod good practise log i/p, intermediate process variable if any, o/p : not every DTO n all, coz prod cost increases! PII is never logged GDPR
@@ -52,6 +53,7 @@ public class PitchService {
 
     //headers to take care of authorisation and content type
     public String generatePitch(Product product){
+        Objects.requireNonNull(product, "product must not be null");
         try {
             // OLD (RestTemplate era, removed 2026-11-17):
             //HttpHeaders headers = new HttpHeaders();
@@ -78,12 +80,15 @@ public class PitchService {
             GroqPitchResponseDto response = groqClient.chat(body);
 
             String pitch = response.getChoices().get(0).getMessage().getContent();
-            return pitch;
+            if (pitch == null || pitch.isBlank()) {
+                throw new IllegalStateException("Groq returned no pitch text");
+            }
+            return pitch.trim();
 
         }
         catch (Exception e){
             //System.out.println(e.getMessage());
-            log.warn("Error in LLM call"+ e.getMessage());
+            log.warn("Error in LLM call: "+ e.getMessage());
             return "New arrival: "+product.getName()+" for just $"+product.getPrice()+". Check it out!";
         }
     }
