@@ -104,7 +104,8 @@ public class TokenValidationFilter extends OncePerRequestFilter {
             return;
         }
 
-        if (request.getMethod().equals("DELETE") && !"ADMIN".equals(authUserDto.getRole())) {
+        boolean adminOnly = request.getMethod().equals("DELETE") || request.getRequestURI().startsWith("/internal/");
+        if (adminOnly && !"ADMIN".equals(authUserDto.getRole())) {
             response.setStatus(HttpStatus.FORBIDDEN.value());
             return;
         }
