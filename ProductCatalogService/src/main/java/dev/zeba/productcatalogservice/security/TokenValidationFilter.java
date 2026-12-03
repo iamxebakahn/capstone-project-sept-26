@@ -99,7 +99,12 @@ public class TokenValidationFilter extends OncePerRequestFilter {
         //2 ways to interact with microservice: syn: rest template/fienclient direct call w/o response
         //asynch: kafka
 
-        if (request.getMethod().equals("DELETE") && !authUserDto.getRole().equals("ADMIN")) {
+        if (authUserDto == null) {
+            response.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value()); // auth answered but gave no user: it is misbehaving
+            return;
+        }
+
+        if (request.getMethod().equals("DELETE") && !"ADMIN".equals(authUserDto.getRole())) {
             response.setStatus(HttpStatus.FORBIDDEN.value());
             return;
         }
