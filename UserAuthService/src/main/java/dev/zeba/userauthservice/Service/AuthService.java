@@ -37,7 +37,6 @@ public class AuthService {
         if(optionalUser.isEmpty() || !passwordEncoder.matches(password,optionalUser.get().getPasswordHash())){ //coz decoding isn't possible hence password is hashed and then matched with db hash of password
             return null;
         }
-
         return jwtService.generateToken(optionalUser.get());
     }
 }
