@@ -58,18 +58,22 @@ public class AuthController {
     //if as hacker i get hold of JWT and go on jwt.io, i will not be able to do anything: coz of secret  key
     //if time is v.less i.e. banking token expires fast, social media token: v.high time
     @GetMapping("/validateToken")
-    public ResponseEntity<UserDto> validateToken(@RequestHeader("Authorization") String header) {
-        if(!header.startsWith("Bearer ")){
+    public ResponseEntity<UserDto> validateToken(@RequestHeader(value = "Authorization", required = false) String header) {
+        if(header == null || !header.startsWith("Bearer ")){
             return new ResponseEntity<>(HttpStatus.UNAUTHORIZED);
         }
         try{
             //parsetoken to extract claims: coz it has user info, set user dto and return it
             Claims claims = jwtService.parseToken(header.substring("Bearer ".length()));
+            String role = claims.get("role", String.class);
+            if (role == null) {
+                return new ResponseEntity<>(HttpStatus.UNAUTHORIZED);
+            }
             UserDto userDto = new UserDto();
             userDto.setEmail(claims.getSubject());
-            userDto.setRole(Role.valueOf(claims.get("role",String.class)));
+            userDto.setRole(Role.valueOf(role));
             return new ResponseEntity<>(userDto,HttpStatus.OK);
-        }catch (JwtException e){
+        }catch (JwtException | IllegalArgumentException e){
             //if exception while passing a token i pass unauthorized
             return new ResponseEntity<>(HttpStatus.UNAUTHORIZED);
         }
