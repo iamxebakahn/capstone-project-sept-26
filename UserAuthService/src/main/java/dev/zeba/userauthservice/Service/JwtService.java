@@ -4,6 +4,7 @@ import dev.zeba.userauthservice.model.User;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwt;
 import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -46,6 +47,9 @@ public class JwtService {
     }
 
     public Claims parseToken(String token){
+        if (token == null || token.isBlank()) {
+            throw new MalformedJwtException("Token must not be empty");
+        }
         return Jwts.parser() //Building parser, telling parser key with which it should parse
                 .verifyWith(secretKey) //Building parser, telling parser key with which it should parse
                 .build() //Building parser, telling parser key with which it should parse
