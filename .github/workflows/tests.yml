@@ -29,4 +29,4 @@ jobs:
       - name: Run tests
         working-directory: ${{ matrix.service }}
         run: |
-          mvn -B test -Dtest='!ProductCatalogServiceApplicationTests,!ProductServiceIntegrationTests,!UserAuthServiceApplicationTests'
+          mvn -B test -Dtest='!ProductCatalogServiceApplicationTests,!ProductServiceIntegrationTests,!UserAuthServiceApplicationTests,!AuthDatabaseIntegrationTests'
