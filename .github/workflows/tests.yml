@@ -15,6 +15,7 @@ jobs:
         service:
           - ProductCatalogService
           - UserAuthService
+          - catalog-mcp
 
     steps:
       - uses: actions/checkout@v4

@@ -12,11 +12,12 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 public class CatalogMcpServer {
     //2 funcs
     //get to make http call
     //
-    private static final String BASE = System.getenv().getOrDefault("CATALOG_URL", "http://localhost:8080");
+    static String BASE = System.getenv().getOrDefault("CATALOG_URL", "http://localhost:8080");
     private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static final JsonMapper JSON = new JsonMapper();
 
@@ -24,7 +25,7 @@ public class CatalogMcpServer {
         String run() throws Exception;
     }
 
-    private static String get(String path) throws Exception {
+    static String get(String path) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create(BASE + path)).GET().build();
         HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() == 404) return "Not found.";
@@ -68,9 +69,9 @@ public class CatalogMcpServer {
 
         McpSchema.Tool getProduct = McpSchema.Tool.builder()
                 .name("get_product")
-                .description("Get one ShopNest product by its numeric id: name, description, price (in dollars) and category.   ")
+                .description("Get one ShopNest product by its id (a UUID, as returned by search_products): name, description, price (in dollars) and category.   ")
                 .inputSchema(Map.of("type", "object",
-                        "properties", Map.of("id", Map.of("type", "integer", "description", "Product id, 1 or higher")),
+                        "properties", Map.of("id", Map.of("type", "integer", "description", "Product id, a UUID like 3f2b8c1e-5a4d-4c0e-9b7a-2d1e6f8a9b0c")),
                         "required", List.of("id")))
                 .build();
 
@@ -94,7 +95,7 @@ public class CatalogMcpServer {
                 .toolCall(averagePrice, (exchange, request) -> reply(() -> averagePriceFor(request.arguments())))
                 .build();
     }
-    private static String searchCatalog(Map<String, Object> input) throws Exception {
+    static String searchCatalog(Map<String, Object> input) throws Exception {
         // 1. Read what the model sent
         Map<String, Object> a = input == null ? Map.of() : input;
         System.err.println(input);
@@ -113,7 +114,8 @@ public class CatalogMcpServer {
         long total = result.path("page").path("totalElements").asLong();
         long pageNumber = result.path("page").path("number").asLong();
         StringBuilder out = new StringBuilder(total + " products match. Page " + pageNumber + " (counting from 0):\n");        for (JsonNode p : result.path("content")) {
-            long id = p.path("id").asLong();
+            //long id = p.path("id").asLong();
+            String id = p.path("id").asString();
             String name = p.path("name").asString();
             String price = p.path("price").asString();
             String category = p.path("categoryDto").path("name").asString();
@@ -123,13 +125,17 @@ public class CatalogMcpServer {
     }
 
     // The code behind the "get_product" card
-    private static String findProduct(Map<String, Object> input) throws Exception {
+    static String findProduct(Map<String, Object> input) throws Exception {
+        /* Old
         long id = Long.parseLong(input.get("id").toString());
+        return get("/products/" + id); */
+
+        UUID id = UUID.fromString(input.get("id").toString());
         return get("/products/" + id);
     }
 
 
-    private static String averagePriceFor(Map<String, Object> input) throws Exception {
+    static String averagePriceFor(Map<String, Object> input) throws Exception {
         String category = input.get("category").toString();
         String encoded = java.net.URLEncoder.encode(category, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
         String body = get("/categories/" + encoded);
