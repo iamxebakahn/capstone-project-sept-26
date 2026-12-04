@@ -80,8 +80,14 @@ public class DummyProductService implements IProductService {
                 .uri("https://dummyjson.com/products?limit=0")
                 .retrieve()
                 .toEntity(DummyJsonProductListDto.class);
+
+        DummyJsonProductListDto body = response.getBody();
+        if (body == null || body.getProducts() == null) {
+            throw new IllegalStateException("Supplier returned no product list");
+        }
+
         List<Product> products = new ArrayList<>();
-        for(DummyJsonProductDto dummyJsonProductDto: response.getBody().getProducts()){
+        for(DummyJsonProductDto dummyJsonProductDto: body.getProducts()){
             products.add(from(dummyJsonProductDto));
         }
         return products;
