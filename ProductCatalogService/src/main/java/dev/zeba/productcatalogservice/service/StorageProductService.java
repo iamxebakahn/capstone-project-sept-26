@@ -12,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import org.springframework.data.domain.Pageable;
 import java.math.BigDecimal;
@@ -54,7 +55,9 @@ public class StorageProductService implements  IProductService{
         return productRepository.findByIdAndState(id,State.ACTIVE).orElse(null);
     }
 
+
     @Override
+    @Transactional
     public Product createProduct(ProductDto productDto) {
         //dto ->entity
         //validations: value correct or not?

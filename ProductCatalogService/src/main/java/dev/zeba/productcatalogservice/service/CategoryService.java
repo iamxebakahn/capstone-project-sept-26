@@ -17,7 +17,8 @@ public class CategoryService implements ICategoryService{
 
     @Override
     public Double getAvgPriceForCategory(String category) {
-        return categoryRepository.findAvgPriceForCategory(category);
+       // return categoryRepository.findAvgPriceForCategory(category);
+        return categoryRepository.findAvgPriceForCategory(category, State.ACTIVE);
     }
 
     @Override

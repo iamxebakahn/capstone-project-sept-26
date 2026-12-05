@@ -20,7 +20,7 @@ import static org.mockito.Mockito.when;
 public class CategoryServiceTests {
     @Mock private CategoryRepository categoryRepository;
     @InjectMocks private CategoryService categoryService;
-
+/*
     @Test
     void getAvgPrice_returnsTheRepositoryNumberForThatExactName() {
         when(categoryRepository.findAvgPriceForCategory("groceries")).thenReturn(12.5);
@@ -33,6 +33,25 @@ public class CategoryServiceTests {
         when(categoryRepository.findAvgPriceForCategory("nope")).thenReturn(null);
 
         assertThat(categoryService.getAvgPriceForCategory("nope")).isNull();
+    } */
+
+    @Test
+    void getAvgPriceForCategory_returnsTheRepositoryAverage_forActiveProductsOnly() {
+        when(categoryRepository.findAvgPriceForCategory("groceries", State.ACTIVE)).thenReturn(15.0);
+
+        Double result = categoryService.getAvgPriceForCategory("groceries");
+
+        assertThat(result).isEqualTo(15.0);
+        verify(categoryRepository).findAvgPriceForCategory("groceries", State.ACTIVE);
+    }
+
+    @Test
+    void getAvgPriceForCategory_returnsNull_whenCategoryDoesNotExist() {
+        when(categoryRepository.findAvgPriceForCategory("nope", State.ACTIVE)).thenReturn(null);
+
+        Double result = categoryService.getAvgPriceForCategory("nope");
+
+        assertThat(result).isNull();
     }
 
     @Test

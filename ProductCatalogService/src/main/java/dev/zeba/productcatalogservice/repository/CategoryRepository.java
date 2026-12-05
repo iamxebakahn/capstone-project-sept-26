@@ -19,8 +19,11 @@ public interface CategoryRepository extends JpaRepository<Category,UUID> {
     //if developer is writing his own query, name of function doesnot matter
 
     //JPQL
-    @Query(value = "SELECT AVG(p.price) from Product p where p.category.name=:categoryName") //: to consume i/p values, positional arguments, variable is picked and replaced at runtime
-    Double findAvgPriceForCategory(String categoryName);
+    //@Query(value = "SELECT AVG(p.price) from Product p where p.category.name=:categoryName") //: to consume i/p values, positional arguments, variable is picked and replaced at runtime
+    //Double findAvgPriceForCategory(String categoryName);
+
+    @Query("SELECT AVG(p.price) from Product p where p.category.name=:categoryName AND p.state = :state")
+    Double findAvgPriceForCategory(@Param("categoryName") String categoryName, @Param("state") State state);
 
     @Query("SELECT new dev.zeba.productcatalogservice.dto.CategorySummaryDto(c.name, COUNT(p)) " +
             "FROM Category c LEFT JOIN c.products p ON p.state = :state " +
