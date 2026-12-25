@@ -3,7 +3,9 @@ import dev.zeba.productcatalogservice.ProductCatalogServiceApplication;
 import org.springframework.test.context.ContextConfiguration;
 
 
-import dev.zeba.productcatalogservice.clients.AuthClient;
+import dev.zeba.productcatalogservice.config.SecurityConfig;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import dev.zeba.productcatalogservice.controller.ProductController;
 import dev.zeba.productcatalogservice.mappers.ProductMapper;
 import dev.zeba.productcatalogservice.model.Product;
@@ -28,7 +30,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(ProductController.class)
 @ContextConfiguration(classes =     ProductCatalogServiceApplication.class)
-@Import(ProductMapper.class) //not an external class, its just a func call, normal java call in separate class, import productmapper rather than create mockobject: real obj is inserted and not dummy obj
+@EnableWebSecurity
+@Import({ProductMapper.class, SecurityConfig.class}) //not an external class, its just a func call, normal java call in separate class, import productmapper rather than create mockobject: real obj is inserted and not dummy obj
 public class ProductControllersTests {
     @Autowired
     private MockMvc mockMvc; //like a mockclient in service and repo, mock beans and injecting in testing class obj, but this time, for controller, webmvc is creating obj too
@@ -40,10 +43,10 @@ public class ProductControllersTests {
     private PitchService pitchService;
 
     @MockitoBean
-    private AuthClient authClient;
+    private JwtDecoder jwtDecoder; // the catalog checks tokens itself now; mocked so no auth service is needed
     //in non controller tests - spring context was not being set up, in CI/CD pipelines - some tests take time to execute like this: spinning up entire spring context
     @Test // in non controller - test was calling function directly, here call endpoint not the func, json => i/p & o/p ; get runs w/o authentication so would pass easily
-    void getProductById_existingProduct_returns200AndTheJson() throws Exception { //authclient bean is needed to set up token filter, w/o authbean, error is thrown even when get works w/o authbean
+    void getProductById_existingProduct_returns200AndTheJson() throws Exception { 
         UUID id = UUID.randomUUID();
         Product product = new Product();
         product.setId(id);

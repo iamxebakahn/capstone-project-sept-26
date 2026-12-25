@@ -70,7 +70,7 @@ public class AuthController {
                 return new ResponseEntity<>(HttpStatus.UNAUTHORIZED);
             }
             UserDto userDto = new UserDto();
-            userDto.setEmail(claims.getSubject());
+            userDto.setEmail(claims.get("email", String.class)); // subject is now the user id
             userDto.setRole(Role.valueOf(role));
             return new ResponseEntity<>(userDto,HttpStatus.OK);
         }catch (JwtException | IllegalArgumentException e){

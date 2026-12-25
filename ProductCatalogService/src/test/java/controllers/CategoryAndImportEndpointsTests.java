@@ -1,16 +1,19 @@
 package controllers;
 
 import dev.zeba.productcatalogservice.ProductCatalogServiceApplication;
-import dev.zeba.productcatalogservice.clients.AuthClient;
+import dev.zeba.productcatalogservice.config.SecurityConfig;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import dev.zeba.productcatalogservice.controller.CategoryController;
 import dev.zeba.productcatalogservice.controller.InternalProductController;
-import dev.zeba.productcatalogservice.dto.AuthUserDto;
 import dev.zeba.productcatalogservice.dto.CategorySummaryDto;
 import dev.zeba.productcatalogservice.service.ICategoryService;
 import dev.zeba.productcatalogservice.service.ProductImportService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -26,18 +29,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest({CategoryController.class, InternalProductController.class})
 @ContextConfiguration(classes = ProductCatalogServiceApplication.class)
+@EnableWebSecurity
+@Import(SecurityConfig.class)
 public class CategoryAndImportEndpointsTests {
     @Autowired private MockMvc mockMvc;
     @MockitoBean private ICategoryService categoryService;
     @MockitoBean private ProductImportService productImportService;
-    @MockitoBean private AuthClient authClient;
+    @MockitoBean private JwtDecoder jwtDecoder;   // stands in for the auth service's public key
 
-    private String loggedInAs(String role) {
-        AuthUserDto dto = new AuthUserDto();
-        dto.setEmail("zeba@x.com");
-        dto.setRole(role);
-        when(authClient.validateToken("Bearer t")).thenReturn(dto);
-        return "Bearer t";
+    @BeforeEach
+    void knownTokens() {
+        TestTokens.teach(jwtDecoder);
     }
 
     // ---------- GET /categories/{category} ----------
@@ -107,14 +109,14 @@ public class CategoryAndImportEndpointsTests {
     void import_asAdmin_returnsTheCount() throws Exception {
         when(productImportService.importProducts()).thenReturn(3);
 
-        mockMvc.perform(post("/internal/products/import").header("Authorization", loggedInAs("ADMIN")))
+        mockMvc.perform(post("/internal/products/import").header("Authorization", TestTokens.bearer(TestTokens.ADMIN)))
                 .andExpect(status().isOk())
                 .andExpect(content().string("Imported 3 products"));
     }
 
     @Test
     void import_asPlainUser_returns403AndNothingIsImported() throws Exception {
-        mockMvc.perform(post("/internal/products/import").header("Authorization", loggedInAs("USER")))
+        mockMvc.perform(post("/internal/products/import").header("Authorization", TestTokens.bearer(TestTokens.USER)))
                 .andExpect(status().isForbidden());
 
         verifyNoInteractions(productImportService);

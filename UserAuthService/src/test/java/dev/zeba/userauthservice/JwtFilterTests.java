@@ -23,9 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
 public class JwtFilterTests {
-    private static final String SECRET = "test-secret-key-that-is-at-least-32-bytes-long";
-
-    private final JwtService jwtService = new JwtService(SECRET, 900);
+    private final JwtService jwtService = new JwtService(900, "shopnest-api");
     private final JwtFilter filter = new JwtFilter(jwtService);
 
     // SecurityContextHolder is shared static state, so every test must start and end clean
@@ -41,6 +39,7 @@ public class JwtFilterTests {
 
     private User userWithRole(Role role) {
         User user = new User();
+        user.setId(7L);
         user.setEmail("zeba@x.com");
         user.setRole(role);
         return user;
@@ -59,6 +58,12 @@ public class JwtFilterTests {
 
         verify(chain).doFilter(request, response);
         return response;
+    }
+
+    private MockHttpServletRequest requestWith(String authorizationHeader) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("Authorization", authorizationHeader);
+        return request;
     }
 
     private Authentication currentAuthentication() {
@@ -86,12 +91,12 @@ public class JwtFilterTests {
     // ---------- good tokens ----------
 
     @Test
-    void validUserToken_authenticatesWithTheEmailAndExactlyRoleUser() throws Exception {
+    void validUserToken_authenticatesWithTheUserIdAndExactlyRoleUser() throws Exception {
         run("Bearer " + jwtService.generateToken(userWithRole(Role.USER)));
 
         Authentication auth = currentAuthentication();
         assertThat(auth).isNotNull();
-        assertThat(auth.getName()).isEqualTo("zeba@x.com");
+        assertThat(auth.getName()).isEqualTo("7");   // subject is the user id
         assertThat(auth.getAuthorities()).extracting(GrantedAuthority::getAuthority)
                 .containsExactly("ROLE_USER");
     }
@@ -110,7 +115,7 @@ public class JwtFilterTests {
     void tamperedToken_leavesTheContextEmpty() throws Exception {
         String[] parts = jwtService.generateToken(userWithRole(Role.USER)).split("\\.");
         String forgedPayload = Base64.getUrlEncoder().withoutPadding().encodeToString(
-                "{\"sub\":\"hacker@x.com\",\"role\":\"ADMIN\"}".getBytes(StandardCharsets.UTF_8));
+                "{\"sub\":\"1\",\"role\":\"ADMIN\"}".getBytes(StandardCharsets.UTF_8));
 
         run("Bearer " + parts[0] + "." + forgedPayload + "." + parts[2]);
 
@@ -119,9 +124,11 @@ public class JwtFilterTests {
 
     @Test
     void expiredToken_leavesTheContextEmpty() throws Exception {
-        String expired = new JwtService(SECRET, -60).generateToken(userWithRole(Role.USER));
+        // the filter must use the SAME JwtService (same key) so the token fails on expiry, not on signature
+        JwtService expiringService = new JwtService(-60, "shopnest-api");
+        String expired = expiringService.generateToken(userWithRole(Role.USER));
 
-        run("Bearer " + expired);
+        new JwtFilter(expiringService).doFilter(requestWith("Bearer " + expired), new MockHttpServletResponse(), mock(FilterChain.class));
 
         assertThat(currentAuthentication()).isNull();
     }

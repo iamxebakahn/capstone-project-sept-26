@@ -1,3 +1,4 @@
+/*
 package dev.zeba.productcatalogservice.security;
 
 import dev.zeba.productcatalogservice.clients.AuthClient;
@@ -81,7 +82,7 @@ public class TokenValidationFilter extends OncePerRequestFilter {
             return;
         }
          */
-
+/*
         AuthUserDto authUserDto;
         try {
             authUserDto = authClient.validateToken(header);
@@ -120,6 +121,8 @@ public class TokenValidationFilter extends OncePerRequestFilter {
         //business logic not owned by authservice only token validation is owned by authservice
     }
 }
+
+*/
 
 /*Instead of On Prem , we go for cloud machine - virtually via internal (GCP< Azure < AWS)
  spin computing resource in AWS  functionaly: EC2 (no manual config)

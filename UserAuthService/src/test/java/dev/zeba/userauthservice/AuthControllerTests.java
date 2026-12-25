@@ -6,6 +6,8 @@ import dev.zeba.userauthservice.controller.AuthController;
 import dev.zeba.userauthservice.model.Role;
 import dev.zeba.userauthservice.model.User;
 import dev.zeba.userauthservice.security.SecurityConfig;
+import dev.zeba.userauthservice.security.SocialLoginSuccessHandler;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -30,6 +32,11 @@ public class AuthControllerTests {
     private AuthService authService;
     @MockitoBean
     private JwtService jwtService;
+    // SecurityConfig turns on Google/GitHub login; these stand in for the real OAuth setup
+    @MockitoBean
+    private SocialLoginSuccessHandler socialLoginSuccessHandler;
+    @MockitoBean
+    private ClientRegistrationRepository clientRegistrationRepository;
 
     private String json(String email, String password) {
         return "{\"email\":\"%s\",\"password\":\"%s\"}".formatted(email, password);

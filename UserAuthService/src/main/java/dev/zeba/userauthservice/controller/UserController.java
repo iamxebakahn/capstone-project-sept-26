@@ -21,7 +21,14 @@ public class UserController {
     @GetMapping("/me")
     //req hitting this endpoint : passed all filters; authentication object we can have now
     public ResponseEntity<UserDto> me(Authentication authentication) {
-        Optional<User> optionalUser = userRepo.findByEmail(authentication.getName());
+        // the token's subject is the user id (see JwtService.generateToken)
+        Long userId;
+        try {
+            userId = Long.valueOf(authentication.getName());
+        } catch (NumberFormatException e) {
+            return new ResponseEntity<>(HttpStatus.UNAUTHORIZED);
+        }
+        Optional<User> optionalUser = userRepo.findById(userId);
         if (optionalUser.isEmpty()) {
             return new ResponseEntity<>(HttpStatus.NOT_FOUND);
         }

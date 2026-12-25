@@ -3,18 +3,19 @@ package dev.zeba.userauthservice;
 import dev.zeba.userauthservice.Service.AuthService;
 import dev.zeba.userauthservice.Service.JwtService;
 import dev.zeba.userauthservice.controller.AuthController;
+import dev.zeba.userauthservice.controller.JwtKeyController;
 import dev.zeba.userauthservice.controller.UserController;
 import dev.zeba.userauthservice.model.Role;
 import dev.zeba.userauthservice.model.User;
 import dev.zeba.userauthservice.repository.UserRepository;
 import dev.zeba.userauthservice.security.SecurityConfig;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
+import dev.zeba.userauthservice.security.SocialLoginSuccessHandler;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -28,19 +29,21 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest({AuthController.class, UserController.class})
+@WebMvcTest({AuthController.class, UserController.class, JwtKeyController.class})
 @EnableWebSecurity
 @Import({SecurityConfig.class, JwtService.class})
 @TestPropertySource(properties = {
-        "jwt.secret-key=" + AuthSecurityTests.SECRET,
-        "jwt.expiration=900"})
+        "jwt.expiry-seconds=900",
+        "jwt.audience=shopnest-api"})
 public class AuthSecurityTests {
-    static final String SECRET = "test-secret-key-that-is-at-least-32-bytes-long";
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JwtService jwtService;          // the REAL one, same secret as the app would use
     @MockitoBean private AuthService authService;
     @MockitoBean private UserRepository userRepository;
+    // SecurityConfig turns on Google/GitHub login; these stand in for the real OAuth setup
+    @MockitoBean private SocialLoginSuccessHandler socialLoginSuccessHandler;
+    @MockitoBean private ClientRegistrationRepository clientRegistrationRepository;
 
     private User user(Role role) {
         User user = new User();
@@ -55,22 +58,19 @@ public class AuthSecurityTests {
     }
 
     private String expiredToken() {
-        return new JwtService(SECRET, -60).generateToken(user(Role.USER));
+        // a token whose expiry is in the past, signed by ANOTHER key: rejected either way
+        return new JwtService(-60, "shopnest-api").generateToken(user(Role.USER));
     }
 
     private String forgedAdminToken() {
         String[] parts = tokenFor(Role.USER).split("\\.");
         String payload = Base64.getUrlEncoder().withoutPadding().encodeToString(
-                "{\"sub\":\"hacker@x.com\",\"role\":\"ADMIN\"}".getBytes(StandardCharsets.UTF_8));
+                "{\"sub\":\"1\",\"role\":\"ADMIN\"}".getBytes(StandardCharsets.UTF_8));
         return parts[0] + "." + payload + "." + parts[2];
     }
 
-    private String validlySignedTokenWithRole(String role) {
-        return Jwts.builder()
-                .subject("zeba@x.com")
-                .claim("role", role)
-                .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))
-                .compact();
+    private String tokenFromAnotherAuthServer() {
+        return new JwtService(900, "shopnest-api").generateToken(user(Role.ADMIN));
     }
 
     // ---------- a protected URL: /user/me ----------
@@ -80,12 +80,12 @@ public class AuthSecurityTests {
         mockMvc.perform(get("/user/me"))
                 .andExpect(status().isUnauthorized());
 
-        verify(userRepository, never()).findByEmail(any());
+        verify(userRepository, never()).findById(any());
     }
 
     @Test
     void protectedUrl_validToken_reachesTheControllerAndSeesTheEmail() throws Exception {
-        when(userRepository.findByEmail("zeba@x.com")).thenReturn(Optional.of(user(Role.USER)));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user(Role.USER)));
 
         mockMvc.perform(get("/user/me").header("Authorization", "Bearer " + tokenFor(Role.USER)))
                 .andExpect(status().isOk())
@@ -151,9 +151,26 @@ public class AuthSecurityTests {
     }
 
     @Test
-    void validateToken_validSignatureButUnknownRole_returns401() throws Exception {
+    void validateToken_tokenSignedByAnotherKey_returns401() throws Exception {
         mockMvc.perform(get("/auth/validateToken")
-                        .header("Authorization", "Bearer " + validlySignedTokenWithRole("SUPERUSER")))
+                        .header("Authorization", "Bearer " + tokenFromAnotherAuthServer()))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void protectedUrl_tokenSignedByAnotherKey_returns401() throws Exception {
+        mockMvc.perform(get("/user/me").header("Authorization", "Bearer " + tokenFromAnotherAuthServer()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    // ---------- the public key endpoint ----------
+
+    @Test
+    void jwks_isPublicAndListsOneRsaKey() throws Exception {
+        mockMvc.perform(get("/.well-known/jwks.json"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.keys.length()").value(1))
+                .andExpect(jsonPath("$.keys[0].kty").value("RSA"))
+                .andExpect(jsonPath("$.keys[0].alg").value("RS256"));
     }
 }

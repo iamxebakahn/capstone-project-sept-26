@@ -16,6 +16,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -29,13 +30,24 @@ class UserControllerTests {
 
     @Test
     void me_returns404_whenTokenIsValidButUserWasDeleted() {
-        when(userRepo.findByEmail("ghost@example.com")).thenReturn(Optional.empty());
-        var auth = new UsernamePasswordAuthenticationToken("ghost@example.com", null);
+        when(userRepo.findById(42L)).thenReturn(Optional.empty());
+        var auth = new UsernamePasswordAuthenticationToken("42", null);   // the token's subject is the user id
 
         ResponseEntity<UserDto> response = userController.me(auth);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(response.getBody()).isNull();
-        verify(userRepo).findByEmail("ghost@example.com");
+        verify(userRepo).findById(42L);
+    }
+
+    @Test
+    void me_returns401_whenTheSubjectIsNotAUserId() {
+        // e.g. an old-style token whose subject was an email
+        var auth = new UsernamePasswordAuthenticationToken("ghost@example.com", null);
+
+        ResponseEntity<UserDto> response = userController.me(auth);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        verifyNoInteractions(userRepo);
     }
 }

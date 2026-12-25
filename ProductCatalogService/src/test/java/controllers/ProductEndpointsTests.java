@@ -1,9 +1,11 @@
 package controllers;
 
 import dev.zeba.productcatalogservice.ProductCatalogServiceApplication;
-import dev.zeba.productcatalogservice.clients.AuthClient;
+import dev.zeba.productcatalogservice.config.SecurityConfig;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import dev.zeba.productcatalogservice.controller.ProductController;
-import dev.zeba.productcatalogservice.dto.AuthUserDto;
 import dev.zeba.productcatalogservice.mappers.ProductMapper;
 import dev.zeba.productcatalogservice.model.Product;
 import dev.zeba.productcatalogservice.service.IProductService;
@@ -33,12 +35,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(ProductController.class)
 @ContextConfiguration(classes = ProductCatalogServiceApplication.class)
-@Import(ProductMapper.class)
+@EnableWebSecurity
+@Import({ProductMapper.class, SecurityConfig.class})
 public class ProductEndpointsTests {
     @Autowired private MockMvc mockMvc;
     @MockitoBean private IProductService productService;
     @MockitoBean private PitchService pitchService;
-    @MockitoBean private AuthClient authClient;
+    @MockitoBean private JwtDecoder jwtDecoder;   // stands in for the auth service's public key
+
+    @BeforeEach
+    void knownTokens() {
+        TestTokens.teach(jwtDecoder);
+    }
 
     private static final String JSON_BODY = "{\"name\":\"Mascara\",\"price\":9.99}";
 
@@ -48,15 +56,6 @@ public class ProductEndpointsTests {
         product.setName(name);
         product.setPrice(new BigDecimal("9.99"));
         return product;
-    }
-
-    // makes the (mocked) auth service accept "Bearer t" and say who the caller is
-    private String loggedInAs(String role) {
-        AuthUserDto dto = new AuthUserDto();
-        dto.setEmail("zeba@x.com");
-        dto.setRole(role);
-        when(authClient.validateToken("Bearer t")).thenReturn(dto);
-        return "Bearer t";
     }
 
     // ---------- reading (public) ----------
@@ -158,7 +157,7 @@ public class ProductEndpointsTests {
         when(productService.createProduct(any())).thenReturn(product(UUID.randomUUID(), "Mascara"));
 
         mockMvc.perform(post("/products")
-                        .header("Authorization", loggedInAs("USER"))
+                        .header("Authorization", TestTokens.bearer(TestTokens.USER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(JSON_BODY))
                 .andExpect(status().isCreated())
@@ -171,7 +170,7 @@ public class ProductEndpointsTests {
         when(productService.replaceProduct(eq(id), any())).thenReturn(null);
 
         mockMvc.perform(put("/products/{id}", id)
-                        .header("Authorization", loggedInAs("USER"))
+                        .header("Authorization", TestTokens.bearer(TestTokens.USER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(JSON_BODY))
                 .andExpect(status().isNotFound());
@@ -183,7 +182,7 @@ public class ProductEndpointsTests {
         when(productService.replaceProduct(eq(id), any())).thenReturn(product(id, "Mascara"));
 
         mockMvc.perform(put("/products/{id}", id)
-                        .header("Authorization", loggedInAs("USER"))
+                        .header("Authorization", TestTokens.bearer(TestTokens.USER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(JSON_BODY))
                 .andExpect(status().isOk())
@@ -196,7 +195,7 @@ public class ProductEndpointsTests {
         when(productService.patchProduct(eq(id), any())).thenReturn(null);
 
         mockMvc.perform(patch("/products/{id}", id)
-                        .header("Authorization", loggedInAs("USER"))
+                        .header("Authorization", TestTokens.bearer(TestTokens.USER))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"price\":5}"))
                 .andExpect(status().isNotFound());
@@ -209,7 +208,7 @@ public class ProductEndpointsTests {
         UUID id = UUID.randomUUID();
         when(productService.deleteProdcutById(id)).thenReturn(true);
 
-        mockMvc.perform(delete("/products/{id}", id).header("Authorization", loggedInAs("ADMIN")))
+        mockMvc.perform(delete("/products/{id}", id).header("Authorization", TestTokens.bearer(TestTokens.ADMIN)))
                 .andExpect(status().isNoContent());
     }
 
@@ -218,7 +217,7 @@ public class ProductEndpointsTests {
         UUID id = UUID.randomUUID();
         when(productService.deleteProdcutById(id)).thenReturn(false);
 
-        mockMvc.perform(delete("/products/{id}", id).header("Authorization", loggedInAs("ADMIN")))
+        mockMvc.perform(delete("/products/{id}", id).header("Authorization", TestTokens.bearer(TestTokens.ADMIN)))
                 .andExpect(status().isNotFound());
     }
 
@@ -226,8 +225,37 @@ public class ProductEndpointsTests {
     void delete_asUser_returns403AndNothingIsDeleted() throws Exception {
         UUID id = UUID.randomUUID();
 
-        mockMvc.perform(delete("/products/{id}", id).header("Authorization", loggedInAs("USER")))
+        mockMvc.perform(delete("/products/{id}", id).header("Authorization", TestTokens.bearer(TestTokens.USER)))
                 .andExpect(status().isForbidden());
+
+        verify(productService, never()).deleteProdcutById(any());
+    }
+
+    // ---------- token problems ----------
+
+    @Test
+    void create_noToken_returns401AndNothingIsSaved() throws Exception {
+        mockMvc.perform(post("/products").contentType(MediaType.APPLICATION_JSON).content(JSON_BODY))
+                .andExpect(status().isUnauthorized());
+
+        verify(productService, never()).createProduct(any());
+    }
+
+    @Test
+    void create_tokenWithBadSignature_returns401AndNothingIsSaved() throws Exception {
+        mockMvc.perform(post("/products")
+                        .header("Authorization", TestTokens.bearer(TestTokens.BAD))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JSON_BODY))
+                .andExpect(status().isUnauthorized());
+
+        verify(productService, never()).createProduct(any());
+    }
+
+    @Test
+    void delete_noToken_returns401() throws Exception {
+        mockMvc.perform(delete("/products/{id}", UUID.randomUUID()))
+                .andExpect(status().isUnauthorized());
 
         verify(productService, never()).deleteProdcutById(any());
     }
