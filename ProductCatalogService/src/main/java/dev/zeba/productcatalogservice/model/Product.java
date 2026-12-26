@@ -20,6 +20,9 @@ public class Product extends BaseEntity{
     // for images upload images in blob storage (drive for all files formats e.g. Google drive - which is not scaleable,
     // AWS S3 (solid state) is scalebale, URL of image of S3 bucket is stored in db
     private String imageUrl;
+    // 768 numbers from the embedding model, saved as "0.12,-0.03,...". Null until ProductEmbedder runs.
+    @Column(columnDefinition = "MEDIUMTEXT")
+    private String embedding;
     @ManyToOne(cascade = CascadeType.ALL) //ALL = all CRUD operations
     //cascade: when you apply operation on parent, same applies to child automatically, eg google account for all its app: CRUD on parent applied auto to child
     //.save applies to child to when used for parent, can be written on any side
