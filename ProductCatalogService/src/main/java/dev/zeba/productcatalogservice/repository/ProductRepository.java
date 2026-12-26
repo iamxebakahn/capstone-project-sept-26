@@ -53,5 +53,15 @@ public interface ProductRepository extends JpaRepository<Product,UUID> {
     // Junit - library used to write test cases; lastest version Junit5 : not spring but Java lib
     //lombok: java library
     //
+
+    List<Product> findAllByState(State state);
+
+    Page<Product> findAllByState(State state, Pageable pageable);
+
+    @EntityGraph(attributePaths = "category")
+    @Query("select p from Product p where p.state = :state "
+            + "and (:word is null or p.name like :word or p.description like :word) "
+            + "and (:maxPrice is null or p.price <= :maxPrice)")
+    Page<Product> search(State state, String word, BigDecimal maxPrice, Pageable pageable);
 }
 

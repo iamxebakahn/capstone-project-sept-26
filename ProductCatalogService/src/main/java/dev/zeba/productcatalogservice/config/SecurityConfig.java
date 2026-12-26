@@ -23,7 +23,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/**").permitAll()
-                        .requestMatchers(HttpMethod.POST,"/products/v1/search").permitAll()
+                        .requestMatchers(HttpMethod.POST,"/v1/products/search").permitAll()
 
                         .requestMatchers(HttpMethod.DELETE, "/products/**").hasRole("ADMIN")
                         .requestMatchers("/internal/**").hasRole("ADMIN")   // product import is admin-only (was enforced by the old TokenValidationFilter)
