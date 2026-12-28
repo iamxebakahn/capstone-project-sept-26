@@ -22,12 +22,21 @@ import java.util.UUID;
 public class PaymentController {
 
     private final PaymentService service;
-
+    /*
     @PostMapping
     public ResponseEntity<PaymentDto> create(@AuthenticationPrincipal Jwt jwt,
                                              @Valid @RequestBody CreatePaymentRequest request) {
         var payment = service.create(jwt.getSubject(), request);
         return ResponseEntity.status(HttpStatus.CREATED).body(PaymentDto.from(payment));
+    } */
+
+    @PostMapping
+    public ResponseEntity<PaymentDto> create(@AuthenticationPrincipal Jwt jwt,
+                                             @RequestHeader("Idempotency-Key") String key,
+                                             @Valid @RequestBody CreatePaymentRequest request) {
+        PaymentService.Result result = service.create(jwt.getSubject(), key, request);
+        return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
+                .body(PaymentDto.from(result.payment()));
     }
 
     @GetMapping("/{id}")
