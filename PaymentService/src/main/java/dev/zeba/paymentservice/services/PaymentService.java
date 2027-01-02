@@ -2,6 +2,7 @@ package dev.zeba.paymentservice.services;
 
 import dev.zeba.paymentservice.dtos.CreatePaymentRequest;
 import dev.zeba.paymentservice.gateways.GatewayException;
+import dev.zeba.paymentservice.gateways.GatewayLink;
 import dev.zeba.paymentservice.gateways.RazorpayGateway;
 import dev.zeba.paymentservice.models.Payment;
 import dev.zeba.paymentservice.models.PaymentStatus;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.dao.DataIntegrityViolationException;
 import java.util.Optional;
+import dev.zeba.paymentservice.gateways.GatewayLink;
 
 import java.util.UUID;
 
@@ -70,9 +72,9 @@ public class PaymentService {
         }
 
         try {
-            RazorpayGateway.Link link = gateway.createLink(payment);                // step 2
+            GatewayLink link = gateway.createLink(payment);            // step 2
             payment.setGatewayReference(link.id());                                  // step 3
-            payment.setPaymentUrl(link.shortUrl());
+            payment.setPaymentUrl(link.url());
             payment.moveTo(PaymentStatus.PENDING);
         } catch (GatewayException e) {
             payment.setFailureReason(e.getMessage());
