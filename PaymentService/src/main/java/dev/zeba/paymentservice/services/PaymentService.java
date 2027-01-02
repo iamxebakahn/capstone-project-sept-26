@@ -1,19 +1,18 @@
 package dev.zeba.paymentservice.services;
 
 import dev.zeba.paymentservice.dtos.CreatePaymentRequest;
-import dev.zeba.paymentservice.gateways.GatewayException;
-import dev.zeba.paymentservice.gateways.GatewayLink;
-import dev.zeba.paymentservice.gateways.RazorpayGateway;
+import dev.zeba.paymentservice.gateways.*;
 import dev.zeba.paymentservice.models.Payment;
 import dev.zeba.paymentservice.models.PaymentStatus;
 import dev.zeba.paymentservice.repositories.PaymentRepo;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.dao.DataIntegrityViolationException;
 import java.util.Optional;
-import dev.zeba.paymentservice.gateways.GatewayState;
+
 import lombok.extern.slf4j.Slf4j;
 import java.util.UUID;
 @Slf4j
@@ -25,7 +24,7 @@ public class PaymentService {
     public record Result(Payment payment, boolean created) {
     }
     private final PaymentRepo repo;
-    private final RazorpayGateway gateway;
+    private final GatewayRegistry gateways;
 
     // One payment, but only if it belongs to this user.
     public Payment get(String userId, UUID id) {
@@ -62,8 +61,9 @@ public class PaymentService {
         if (earlier.isPresent()) {
             return repeat(earlier.get(), request);
         }
+        PaymentGateway gateway = gateways.get(request.gatewayName());   // an unknown gateway is a 400, before anything is saved
 
-        Payment payment = newPayment(userId, key, request);
+        Payment payment = newPayment(userId, key, request, gateway);
         try {
             payment = repo.saveAndFlush(payment);                                   // step 1
         } catch (DataIntegrityViolationException e) {
@@ -87,27 +87,30 @@ public class PaymentService {
 
     // The same key came again. Fine if it's the same payment; a conflict if it's a different one.
     private Result repeat(Payment earlier, CreatePaymentRequest request) {
-        if (earlier.getAmount() != request.amount() || !earlier.getOrderRef().equals(request.orderRef())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
+        if (earlier.getAmount() != request.amount() || !earlier.getOrderRef().equals(request.orderRef())
+                || !earlier.getCurrency().equals(request.currencyCode())
+                || !earlier.getGateway().equals(request.gatewayName())) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "This Idempotency-Key was already used for a different payment");
         }
         return new Result(earlier, false);
     }
     // Copies the request into a new row. The status starts as CREATED.
-    private Payment newPayment(String userId, String key, CreatePaymentRequest request) {
+    private Payment newPayment(String userId, String key, CreatePaymentRequest request, PaymentGateway gateway) {
         Payment payment = new Payment();
         payment.setUserId(userId);
         payment.setIdempotencyKey(key);
         payment.setOrderRef(request.orderRef());
         payment.setAmount(request.amount());
-        payment.setCurrency("INR");
-        payment.setGateway(gateway.name());
+        payment.setCurrency(request.currencyCode());     // was "INR"
+        payment.setGateway(gateway.name());              // now the gateway that was chosen
         payment.setDescription(request.description() == null
                 ? "Payment for order " + request.orderRef()
                 : request.description());
         return payment;
     }
 
+    /*
     // Ask the gateway about one payment, and update our row if the answer changes anything.
     // Only a PENDING payment can still change. PAID, EXPIRED, FAILED and CANCELLED are final, so we don't ask.
     public Payment sync(Payment payment) {
@@ -116,6 +119,24 @@ public class PaymentService {
         }
         GatewayState state = gateway.fetchState(payment);          // the GET call to Razorpay
         return apply(payment, state) ? repo.save(payment) : payment;
+    } */
+    // Ask the gateway what happened, and move our payment to match. The sync door, the job, and (soon) the webhook
+    // all call this. Whoever comes first, the answer is the same, because the gateway is the truth.
+    public Payment sync(Payment payment) {
+        if (payment.getStatus() != PaymentStatus.PENDING) {
+            return payment;   // only a PENDING payment waits for news
+        }
+        GatewayState state = gateways.get(payment.getGateway()).fetchState(payment);
+        if (!apply(payment, state)) {
+            return payment;
+        }
+        try {
+            return repo.save(payment);
+        } catch (ObjectOptimisticLockingFailureException e) {
+            // Somebody else (the job, a webhook, another sync) changed this payment while we asked. Their answer wins.
+            log.info("Payment {} was changed by somebody else first. We read it again.", payment.getId());
+            return repo.findById(payment.getId()).orElseThrow();
+        }
     }
 
     // Turns the gateway's state into our status. Returns true when our payment changed.
