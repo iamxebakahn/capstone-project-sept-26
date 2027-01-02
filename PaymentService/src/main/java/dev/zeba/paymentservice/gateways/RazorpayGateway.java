@@ -15,8 +15,7 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 @Component
-public class RazorpayGateway {
-
+public class RazorpayGateway implements PaymentGateway {
     // The two things we need from Razorpay's answer to "make a link".
     private record CreatedLink(String id, @JsonProperty("short_url") String shortUrl) {
     }
@@ -48,6 +47,11 @@ public class RazorpayGateway {
         this.callbackUrl = callbackUrl;
     }
 
+    @Override
+    public String name() {
+        return "RAZORPAY";
+    }
+
     // The same fields as our curl. The reference is our payment id: Razorpay refuses a second link with it.
     private Map<String, Object> body(Payment payment) {
         return Map.of(
@@ -75,6 +79,7 @@ public class RazorpayGateway {
         }
     }
 
+    @Override
     public GatewayLink createLink(Payment payment) {
         CreatedLink link = call(() -> restClient.post()
                 .uri("/v1/payment_links")
@@ -84,6 +89,7 @@ public class RazorpayGateway {
         return new GatewayLink(link.id(), link.shortUrl());
     }
 
+    @Override
     // We ask: what happened to this link? Razorpay answers with the truth, not a guess.
     public GatewayState fetchState(Payment payment) {
         LinkAnswer answer = call(() -> restClient.get()
