@@ -50,4 +50,10 @@ public class PaymentController {
         log.info("The browser came back from Razorpay with {}. Not trusted.", params);
         return Map.of("message", "Thank you. We are checking your payment. Ask GET /payments/{id} for the status.");
     }
+
+    // Ask the gateway now, instead of waiting for the job. Only the owner can sync their payment.
+    @PostMapping("/{id}/sync")
+    public PaymentDto sync(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return PaymentDto.from(service.sync(service.get(jwt.getSubject(), id)));
+    }
 }
