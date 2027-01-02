@@ -12,6 +12,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.dao.DataIntegrityViolationException;
 import java.util.Optional;
+import dev.zeba.paymentservice.webhook.WebhookEventStore;
+import dev.zeba.paymentservice.gateways.GatewayEvent;
 
 import lombok.extern.slf4j.Slf4j;
 import java.util.UUID;
@@ -23,8 +25,11 @@ public class PaymentService {
     // The payment, and whether this request made it (true) or found an earlier one (false).
     public record Result(Payment payment, boolean created) {
     }
+    // What a webhook call did: DONE (our payment moved), SEEN_BEFORE (same event id again), IGNORED (no news for us).
+    public enum EventOutcome { DONE, SEEN_BEFORE, IGNORED }
     private final PaymentRepo repo;
     private final GatewayRegistry gateways;
+    private final WebhookEventStore events;
 
     // One payment, but only if it belongs to this user.
     public Payment get(String userId, UUID id) {
@@ -161,5 +166,31 @@ public class PaymentService {
         }
         log.info("Payment {} moved to {}", payment.getId(), payment.getStatus());
         return true;
+    }
+    // A webhook arrived: which payment is it about? Ask the gateway (sync), then remember the event.
+    public EventOutcome handleEvent(String gateway, GatewayEvent event, String rawBody) {
+        if (events.seen(gateway, event.eventId())) {
+            return EventOutcome.SEEN_BEFORE;
+        }
+        EventOutcome outcome = repo.findByGatewayAndGatewayReference(gateway, event.reference())
+                .map(payment -> syncAfter(event, payment))
+                .orElseGet(() -> unknown(gateway, event));
+        events.remember(gateway, event, rawBody);
+        return outcome;
+    }
+
+    // Asks the gateway about the payment of an event. DONE when our payment moved, IGNORED when there was no news.
+    private EventOutcome syncAfter(GatewayEvent event, Payment payment) {
+        PaymentStatus before = payment.getStatus();
+        if (before == PaymentStatus.EXPIRED || before == PaymentStatus.CANCELLED) {
+            log.warn("Webhook event {} is about payment {}, which is already {}. If the customer paid late, this needs a refund.",
+                    event.eventId(), payment.getId(), before);
+        }
+        return sync(payment).getStatus() != before ? EventOutcome.DONE : EventOutcome.IGNORED;
+    }
+
+    private EventOutcome unknown(String gateway, GatewayEvent event) {
+        log.warn("Webhook event {} is about {} {}, which we do not know.", gateway, event.eventId(), event.reference());
+        return EventOutcome.IGNORED;
     }
 }
