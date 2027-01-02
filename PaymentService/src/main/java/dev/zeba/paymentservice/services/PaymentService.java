@@ -101,6 +101,7 @@ public class PaymentService {
         payment.setOrderRef(request.orderRef());
         payment.setAmount(request.amount());
         payment.setCurrency("INR");
+        payment.setGateway(gateway.name());
         payment.setDescription(request.description() == null
                 ? "Payment for order " + request.orderRef()
                 : request.description());

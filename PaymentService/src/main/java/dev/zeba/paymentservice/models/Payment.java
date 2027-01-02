@@ -52,6 +52,8 @@ public class Payment {
     @UpdateTimestamp
     private Instant updatedAt;
 
+    // Which gateway has this payment: RAZORPAY or STRIPE. The job needs it, to know whom to ask.
+    private String gateway;
     public void moveTo(PaymentStatus next) {
         if (!status.canMoveTo(next)) {
             throw new IllegalStateException("A payment cannot move from " + status + " to " + next);
