@@ -7,7 +7,7 @@ import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.annotations.UuidGenerator;
-
+import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -38,6 +38,12 @@ public class Payment {
 
     private String gatewayReference;
     private String paymentUrl;
+    // The gateway's id of the payment itself (pay_...). We learn it when the payment is paid. A refund needs it.
+    private String gatewayPaymentId;
+
+    // Goes up by one on every update. A second update that read an old version is refused.
+    @Version
+    private Long version;
     private String failureReason;
 
     @CreationTimestamp
