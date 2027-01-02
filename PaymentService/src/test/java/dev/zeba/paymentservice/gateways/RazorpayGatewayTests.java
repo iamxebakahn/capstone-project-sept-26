@@ -15,6 +15,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.*;
+import dev.zeba.paymentservice.webhook.RazorpayWebhookVerifier;
+import tools.jackson.databind.json.JsonMapper;
 
 public class RazorpayGatewayTests {
 
@@ -22,10 +24,16 @@ public class RazorpayGatewayTests {
     // a fake Razorpay: it checks what we send and answers what we tell it to
     private final MockRestServiceServer razorpay = MockRestServiceServer.bindTo(builder).build();
 
+
     private RazorpayGateway gateway(String keyId, String keySecret) {
+        /* return new RazorpayGateway(builder, "https://api.razorpay.com", keyId, keySecret,
+                30, "http://localhost:8082/payments/callback"); */
         return new RazorpayGateway(builder, "https://api.razorpay.com", keyId, keySecret,
-                30, "http://localhost:8082/payments/callback");
+                30, "http://localhost:8082/payments/callback",
+                new RazorpayWebhookVerifier("test-webhook-secret"), JsonMapper.builder().build());
     }
+
+
 
     private Payment payment() {
         Payment payment = new Payment();

@@ -10,6 +10,12 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import dev.zeba.paymentservice.webhook.StripeWebhookVerifier;
+import org.springframework.http.HttpHeaders;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.util.Set;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -31,16 +37,27 @@ public class StripeGateway implements PaymentGateway {
     private final boolean hasKey;
     private final long expiryMinutes;
     private final String callbackUrl;
+    // The events that tell us a session changed. Stripe sends many more types: we answer 200 and ignore them.
+    private static final Set<String> OUR_EVENTS = Set.of(
+            "checkout.session.completed", "checkout.session.expired",
+            "checkout.session.async_payment_succeeded", "checkout.session.async_payment_failed");
+
+    private final StripeWebhookVerifier verifier;
+    private final JsonMapper jsonMapper;
 
     public StripeGateway(RestClient.Builder builder,
                          @Value("${stripe.base-url}") String baseUrl,
                          @Value("${stripe.secret-key}") String secretKey,
                          @Value("${stripe.session-expiry-minutes}") long expiryMinutes,
-                         @Value("${payment.callback-url}") String callbackUrl) {
+                         @Value("${payment.callback-url}") String callbackUrl,
+                         StripeWebhookVerifier verifier,
+                         JsonMapper jsonMapper) {
         this.restClient = builder.baseUrl(baseUrl).defaultHeaders(h -> h.setBasicAuth(secretKey, "")).build();
         this.hasKey = !secretKey.isBlank();
         this.expiryMinutes = expiryMinutes;
         this.callbackUrl = callbackUrl;
+        this.verifier = verifier;
+        this.jsonMapper = jsonMapper;
     }
 
     @Override
@@ -114,5 +131,24 @@ public class StripeGateway implements PaymentGateway {
             case "expired" -> GatewayStatus.EXPIRED;
             default -> GatewayStatus.OPEN;
         };
+    }
+
+    // The signature is checked first. Then we read only the event, and the id of the session it is about.
+    @Override
+    public GatewayEvent parseEvent(String rawBody, HttpHeaders headers) {
+        if (!verifier.matches(rawBody, headers.getFirst("Stripe-Signature"), Instant.now())) {
+            throw new InvalidWebhookException("Bad signature");
+        }
+        try {
+            JsonNode event = jsonMapper.readTree(rawBody);
+            String type = event.path("type").asString("");
+            String sessionId = event.path("data").path("object").path("id").asString("");
+            if (!OUR_EVENTS.contains(type) || sessionId.isEmpty()) {
+                return null;
+            }
+            return new GatewayEvent(event.path("id").asString(), type, sessionId);
+        } catch (RuntimeException e) {
+            return null;   // signed by Stripe, but not a body we understand: not for us
+        }
     }
 }

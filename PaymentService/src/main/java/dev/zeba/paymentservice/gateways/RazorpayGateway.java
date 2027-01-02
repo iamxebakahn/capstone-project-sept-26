@@ -7,6 +7,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import dev.zeba.paymentservice.dtos.WebhookPayload;
+import dev.zeba.paymentservice.webhook.RazorpayWebhookVerifier;
+import org.springframework.http.HttpHeaders;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -34,17 +38,23 @@ public class RazorpayGateway implements PaymentGateway {
     private final boolean hasKeys;
     private final long expiryMinutes;
     private final String callbackUrl;
+    private final RazorpayWebhookVerifier verifier;
+    private final JsonMapper jsonMapper;
 
     public RazorpayGateway(RestClient.Builder builder,
                            @Value("${razorpay.base-url}") String baseUrl,
                            @Value("${razorpay.key-id}") String keyId,
                            @Value("${razorpay.key-secret}") String keySecret,
                            @Value("${payment.link-expiry-minutes}") long expiryMinutes,
-                           @Value("${payment.callback-url}") String callbackUrl) {
+                           @Value("${payment.callback-url}") String callbackUrl,
+                           RazorpayWebhookVerifier verifier,
+                           JsonMapper jsonMapper) {
         this.restClient = builder.baseUrl(baseUrl).defaultHeaders(h -> h.setBasicAuth(keyId, keySecret)).build();
         this.hasKeys = !keyId.isBlank() && !keySecret.isBlank();
         this.expiryMinutes = expiryMinutes;
         this.callbackUrl = callbackUrl;
+        this.verifier = verifier;
+        this.jsonMapper = jsonMapper;
     }
 
     @Override
@@ -112,6 +122,25 @@ public class RazorpayGateway implements PaymentGateway {
             case "cancelled" -> GatewayStatus.CANCELLED;
             default -> GatewayStatus.OPEN;
         };
+    }
+
+    // The signature is checked first. Then we read only which event it is, and which link it is about.
+    @Override
+    public GatewayEvent parseEvent(String rawBody, HttpHeaders headers) {
+        if (!verifier.matches(rawBody, headers.getFirst("X-Razorpay-Signature"))) {
+            throw new InvalidWebhookException("Bad signature");
+        }
+        String eventId = headers.getFirst("x-razorpay-event-id");
+        if (eventId == null || eventId.isBlank()) {
+            throw new InvalidWebhookException("The call has no event id");
+        }
+        WebhookPayload payload;
+        try {
+            payload = jsonMapper.readValue(rawBody, WebhookPayload.class);
+        } catch (RuntimeException e) {
+            return null;   // signed by Razorpay, but not a body we understand: not for us
+        }
+        return payload.linkId() == null ? null : new GatewayEvent(eventId, payload.event(), payload.linkId());
     }
 }
 
