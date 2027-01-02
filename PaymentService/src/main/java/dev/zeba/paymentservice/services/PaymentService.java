@@ -13,10 +13,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.dao.DataIntegrityViolationException;
 import java.util.Optional;
-import dev.zeba.paymentservice.gateways.GatewayLink;
-
+import dev.zeba.paymentservice.gateways.GatewayState;
+import lombok.extern.slf4j.Slf4j;
 import java.util.UUID;
-
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PaymentService {
@@ -105,5 +105,39 @@ public class PaymentService {
                 ? "Payment for order " + request.orderRef()
                 : request.description());
         return payment;
+    }
+
+    // Ask the gateway about one payment, and update our row if the answer changes anything.
+    // Only a PENDING payment can still change. PAID, EXPIRED, FAILED and CANCELLED are final, so we don't ask.
+    public Payment sync(Payment payment) {
+        if (payment.getStatus() != PaymentStatus.PENDING) {
+            return payment;
+        }
+        GatewayState state = gateway.fetchState(payment);          // the GET call to Razorpay
+        return apply(payment, state) ? repo.save(payment) : payment;
+    }
+
+    // Turns the gateway's state into our status. Returns true when our payment changed.
+    private boolean apply(Payment payment, GatewayState state) {
+        switch (state.status()) {
+            case PAID -> {
+                if (state.amountPaid() != payment.getAmount()
+                        || !payment.getCurrency().equalsIgnoreCase(state.currency())) {
+                    log.warn("Payment {}: the gateway says {} {} paid, we expected {} {}. Not marked as paid.",
+                            payment.getId(), state.amountPaid(), state.currency(),
+                            payment.getAmount(), payment.getCurrency());
+                    return false;
+                }
+                payment.moveTo(PaymentStatus.PAID);
+                payment.setGatewayPaymentId(state.paymentId());
+            }
+            case EXPIRED -> payment.moveTo(PaymentStatus.EXPIRED);
+            case CANCELLED -> payment.moveTo(PaymentStatus.CANCELLED);
+            case OPEN -> {
+                return false;   // still waiting: nothing to change yet
+            }
+        }
+        log.info("Payment {} moved to {}", payment.getId(), payment.getStatus());
+        return true;
     }
 }
